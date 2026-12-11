@@ -7,8 +7,9 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
-from eda import (plot_boxplots, plot_categorical_bars, plot_corr_heatmap, plot_distributions,
-                 plot_pairplot, plot_target, print_summary)
+from eda_methods import (plot_boxplots, plot_categorical_bars, plot_corr_heatmap,
+                         plot_distributions, plot_mi_scores, plot_pairplot, plot_pca2d,
+                         plot_target, print_summary)
 from features import add_date_parts, build_preprocessor_clf, build_preprocessor_reg
 from interpretation import interpret_clf, interpret_reg
 from missing import missing_report, plot_missing
@@ -33,6 +34,8 @@ def run_clf(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30
     plot_corr_heatmap(df, target, out)
     plot_categorical_bars(X, out)
     plot_pairplot(df, target, "clf", out)
+    plot_mi_scores(X, df[target], "clf", out)
+    plot_pca2d(X, df[target], "clf", out)
     # --- признаки + сплит ---
     X = add_date_parts(df.drop(columns=[target]).copy()); y = df[target].copy()
     pre, num, cat = build_preprocessor_clf(X)
@@ -52,12 +55,14 @@ def run_clf(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30
     cvtab = cv_compare(pipes, Xtr, ytr, "clf", cv_splits)
     tune_name = next((r for r in cvtab["model"] if r != "dummy_clf"), cvtab.iloc[0]["model"])
     res = tune_optuna(get_models_clf, pre, Xtr, ytr, tune_name, "clf", trials, use_smote)
-    final = get_models_clf()[tune_name]
-    apply_params(final, tune_name, res.get("params", {}))
     if "study" in res:
         save_optuna_plots(res["study"], out)
-    pipe = make_pipe_clf(pre, final, use_smote)
-    pipe.fit(Xtr, ytr)
+    if res.get("best_model") is not None:
+        pipe = res["best_model"]  # уже отрефичен на всём train внутри optuna_call
+    else:
+        final = apply_params(get_models_clf()[tune_name], tune_name, res.get("params", {}))
+        pipe = make_pipe_clf(pre, final, use_smote)
+        pipe.fit(Xtr, ytr)
     metrics = interpret_clf(pipe, Xte, yte, out)
     joblib.dump(pipe, f"{out}/model.joblib"); cvtab.to_csv(f"{out}/cv_results.csv", index=False)
     print(f"[SAVE] model.joblib + plots -> {Path(out).resolve()}")
@@ -78,6 +83,8 @@ def run_reg(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30
     plot_corr_heatmap(df, target, out)
     plot_categorical_bars(X, out)
     plot_pairplot(df, target, "reg", out)
+    plot_mi_scores(X, df[target], "reg", out)
+    plot_pca2d(X, df[target], "reg", out)
     # --- признаки + сплит ---
     X = add_date_parts(df.drop(columns=[target]).copy()); y = df[target].copy()
     pre, num, cat = build_preprocessor_reg(X)
@@ -97,12 +104,14 @@ def run_reg(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30
     cvtab = cv_compare(pipes, Xtr, ytr, "reg", cv_splits)
     tune_name = next((r for r in cvtab["model"] if r not in ("dummy_reg", "linear_reg")), cvtab.iloc[0]["model"])
     res = tune_optuna(get_models_reg, pre, Xtr, ytr, tune_name, "reg", trials)
-    final = get_models_reg()[tune_name]
-    apply_params(final, tune_name, res.get("params", {}))
     if "study" in res:
         save_optuna_plots(res["study"], out)
-    pipe = make_pipe_reg(pre, final)
-    pipe.fit(Xtr, ytr)
+    if res.get("best_model") is not None:
+        pipe = res["best_model"]  # уже отрефичен на всём train внутри optuna_call
+    else:
+        final = apply_params(get_models_reg()[tune_name], tune_name, res.get("params", {}))
+        pipe = make_pipe_reg(pre, final)
+        pipe.fit(Xtr, ytr)
     metrics = interpret_reg(pipe, Xte, yte, out)
     joblib.dump(pipe, f"{out}/model.joblib"); cvtab.to_csv(f"{out}/cv_results.csv", index=False)
     print(f"[SAVE] model.joblib + plots -> {Path(out).resolve()}")

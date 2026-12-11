@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.inspection import permutation_importance
-from sklearn.metrics import (ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score, f1_score,
-                             mean_absolute_error, r2_score, root_mean_squared_error)
+from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay
 
 from common import HAS_SHAP, RND, save
+from metrics import metrics_clf, metrics_reg
 
 
 def transformed_features(pipe, Xte):
@@ -81,8 +81,11 @@ def shap_plots(pipe, Xt, out="reports") -> None:
 
 def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
     pred = pipe.predict(Xte)
-    metrics = {"accuracy": accuracy_score(yte, pred), "f1_weighted": f1_score(yte, pred, average="weighted")}
-    print(f"[TEST] {metrics}")
+    try:
+        proba = pipe.predict_proba(Xte)
+    except Exception:
+        proba = None
+    metrics = metrics_clf(yte, pred, proba)
     plot_confusion_matrix(yte, pred, out)
     plot_roc_curve(pipe, Xte, yte, out)
     Xt, feat = transformed_features(pipe, Xte)
@@ -93,8 +96,7 @@ def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
 
 def interpret_reg(pipe, Xte, yte, out="reports") -> dict:
     pred = pipe.predict(Xte)
-    metrics = {"rmse": root_mean_squared_error(yte, pred), "mae": mean_absolute_error(yte, pred), "r2": r2_score(yte, pred)}
-    print(f"[TEST] {metrics}")
+    metrics = metrics_reg(yte, pred)
     plot_regression_diagnostics(yte, pred, out)
     Xt, feat = transformed_features(pipe, Xte)
     permutation_plot(pipe, Xt, feat, yte, out)

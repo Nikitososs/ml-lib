@@ -1,7 +1,8 @@
 """EDA-примитивы: каждый — одна сетка графиков по ВСЕМ признакам. Год-метода нет.
 
+Дополнительно из проектов: plot_mi_scores (MI-отбор, DOTA feature_visualization),
+plot_pca2d (DOTA dimensionality_visualization).
 pipeline вызывает их по одному (см. pipeline.run_clf/run_reg).
-Имена файлов: 02_target, 03_dist, 04_box, 05_corr, 06_cat, 10_pair.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -104,3 +105,45 @@ def plot_pairplot(df: pd.DataFrame, target: str, task: str, out="reports", max_c
     g = sns.pairplot(d, diag_kind="kde", corner=True, **kw)
     g.fig.suptitle("Pairplot", y=1.02)
     save(g.fig, f"{out}/10_pair.png")
+
+
+def plot_mi_scores(X: pd.DataFrame, y: pd.Series, task: str, out="reports", top: int = 20) -> None:
+    """Mutual information признаков с таргетом (идея DOTA feature_visualization)."""
+    from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
+    df = X.copy()
+    for c in df.select_dtypes(include=np.number).columns:
+        df[c] = df[c].fillna(df[c].median())
+    for c in df.select_dtypes(exclude=np.number).columns:
+        df[c] = pd.factorize(df[c].fillna("NA"))[0]
+    mask = pd.Series(y).notna().values
+    mi = (mutual_info_classif if task == "clf" else mutual_info_regression)(
+        df.values[mask], pd.Series(y).values[mask], random_state=42)
+    s = pd.Series(mi, index=X.columns).sort_values(ascending=False).head(top)
+    fig, ax = plt.subplots(figsize=(7, max(3, len(s) * 0.3)))
+    s.sort_values().plot.barh(ax=ax); ax.set_title(f"Mutual information (top{len(s)})")
+    save(fig, f"{out}/15_mi.png")
+    print(f"[MI]\n{s.head(10)}")
+
+
+def plot_pca2d(X: pd.DataFrame, y: pd.Series, task: str, out="reports") -> None:
+    """PCA 2D scatter, hue=таргет (идея DOTA dimensionality_visualization)."""
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+    Xn = X.select_dtypes(include=np.number).dropna(axis=1, how="all")
+    Xn = Xn.fillna(Xn.median(numeric_only=True))
+    if Xn.shape[1] < 2 or len(Xn) < 10:
+        print("[PCA] skip: мало числовых признаков")
+        return
+    Z = PCA(n_components=2, random_state=42).fit_transform(StandardScaler().fit_transform(Xn.values))
+    fig, ax = plt.subplots(figsize=(7, 5))
+    if task == "clf":
+        for cls in np.unique(pd.Series(y).dropna().values)[:15]:
+            m = (pd.Series(y).values == cls)
+            ax.scatter(Z[m, 0], Z[m, 1], s=10, alpha=0.6, label=str(cls))
+        ax.legend(markerscale=3, fontsize=8)
+    else:
+        sc = ax.scatter(Z[:, 0], Z[:, 1], s=10, alpha=0.6,
+                        c=pd.Series(y).fillna(0).values, cmap="coolwarm")
+        plt.colorbar(sc, ax=ax)
+    ax.set_title("PCA 2D"); ax.set(xlabel="PC1", ylabel="PC2")
+    save(fig, f"{out}/16_pca.png")

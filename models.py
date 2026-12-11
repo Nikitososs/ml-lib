@@ -13,7 +13,9 @@ def get_models_clf() -> dict:
          "rf_clf": RandomForestClassifier(n_estimators=200, n_jobs=-1, random_state=RND, class_weight="balanced")}
     if HAS_INT:
         from interpret.glassbox import ExplainableBoostingClassifier
-        m["ebm_clf"] = ExplainableBoostingClassifier(random_state=RND, n_jobs=1)
+        # BASE_PARAMS как в kanss: быстрые дефолты вместо библиотечных (max_rounds=50000/outer_bags=14)
+        m["ebm_clf"] = ExplainableBoostingClassifier(max_bins=1024, max_rounds=300, outer_bags=4,
+                                                     random_state=RND, n_jobs=1)
     if HAS_XGB:
         from xgboost import XGBClassifier
         m["xgb_clf"] = XGBClassifier(n_estimators=300, learning_rate=0.05, max_depth=6, subsample=0.9,
@@ -35,7 +37,8 @@ def get_models_reg() -> dict:
          "rf_reg": RandomForestRegressor(n_estimators=200, n_jobs=-1, random_state=RND)}
     if HAS_INT:
         from interpret.glassbox import ExplainableBoostingRegressor
-        m["ebm_reg"] = ExplainableBoostingRegressor(random_state=RND, n_jobs=1)
+        m["ebm_reg"] = ExplainableBoostingRegressor(max_bins=1024, max_rounds=300, outer_bags=4,
+                                                    random_state=RND, n_jobs=1)
     if HAS_XGB:
         from xgboost import XGBRegressor
         m["xgb_reg"] = XGBRegressor(n_estimators=300, learning_rate=0.05, max_depth=6, subsample=0.9,
