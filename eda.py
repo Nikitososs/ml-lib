@@ -98,7 +98,8 @@ def plot_pairplot(df: pd.DataFrame, target: str, task: str, out="reports", max_c
     num = [c for c in num if c != target][:max_cols]
     if len(num) < 2:
         return
-    d = df[num + [target]].dropna().sample(min(300, len(df)), random_state=42)
+    d_all = df[num + [target]].dropna()
+    d = d_all.sample(min(300, len(d_all)), random_state=42)
     kw = {"hue": target} if task == "clf" and d[target].nunique() <= 15 else {}
     g = sns.pairplot(d, diag_kind="kde", corner=True, **kw)
     g.fig.suptitle("Pairplot", y=1.02)
