@@ -1,53 +1,54 @@
-# ml-lib — минимальный универсальный ML-пайплайн (plain .py, без .ipynb)
+# ml-lib — набор копипаст-методов для сборки решения в ноутбуке
 
-Полный цикл CRISP-DM в **2 файлах**: `ml.py` (библиотека) + `main.py` (точка входа).
-Работает и для **regression**, и для **classification**. Стиль — как в `DOTA` / `mls4`:
-препроцессинг внутри Pipeline на каждый фолд (без утечек), стратификация, Dummy-бейслайны,
-train-only импутация/масштаб, воспроизводимость через `random_state=42`.
+Каждый модуль = мелкие независимые функции. На экзамене копируешь нужные ячейки
+в ноутбук и собираешь решение. Год-методов нет: вместо `eda()` — отдельные
+`plot_*` (сетки по **всем** признакам), вместо автоопределения задачи —
+дублирование `_clf` / `_reg`.
 
-## CRISP-DM → код
+## Модули и что копировать
 
-| Этап | Что делается | Где в коде |
-|---|---|---|
-| Business/Data Understanding | `shape/dtypes/describe`, баланс таргета, дубликаты | `ml.eda()` → `01–06_*.png` |
-| Пропуски | `missingno.matrix/bar` + медиана/мода **внутри** Pipeline | `ml.eda()` + `build_preprocessor()` |
-| Аномалии | IQR-боксы + IsolationForest / `pyod.IForest` **только на train** | `ml.detect_anomalies()` → `07_anomalies.png` |
-| Признаки | `ColumnTransformer`: числовые → median+StandardScaler, категории → most_frequent+OneHot; hook для datetime | `ml.build_preprocessor()` |
-| CV + holdout | `train_test_split` (stratify для классификации) + `StratifiedKFold/KFold`; проверка непересечения | `ml.run()` |
-| Бейслайны | Dummy + Linear/LogReg | `ml.get_models()` |
-| Модели | RF + XGBoost + LightGBM + CatBoost (если установлены, иначе пропуск) | `ml.get_models()` |
-| Оптимизация | Optuna, 3-fold внутри, `f1_weighted` / `-RMSE`; history + importances | `ml.suggest/apply_params` → `08–09_*.png` |
-| Интерпретация | Permutation importance + SHAP beeswarm/bar; confusion/ROC или pred-vs-true/residuals | `ml.run()` → `10–14_*.png` |
-| Deployment | `joblib.dump(model.joblib)` + `cv_results.csv` | `reports/` |
+| Файл | Функции (каждая — одна ячейка) |
+|---|---|
+| `eda.py` | `print_summary`, `plot_target`, `plot_distributions` (сетка hist по всем числовым), `plot_boxplots` (сетка боксов), `plot_corr_heatmap`, `plot_categorical_bars` (сетка по всем категориям), `plot_pairplot` |
+| `missing.py` | `missing_report` (таблица), `plot_missing` (missingno матрица+bar) |
+| `outliers.py` | `iqr_flags`, `mad_flags`, `isolation_flags` (pyod/sklearn, train-only), `flags_matrix` (матрица iqr/mad/isolation), `plot_anomalies` |
+| `features.py` | `add_date_parts`, `build_preprocessor_clf` / `build_preprocessor_reg` |
+| `models.py` | `get_models_clf()` (`dummy_clf/logreg_clf/rf_clf/ebm_clf/xgb_clf/lgbm_clf/cat_clf`), `get_models_reg()` (`dummy_reg/linear_reg/ridge_reg/rf_reg/ebm_reg/xgb_reg/lgbm_reg/cat_reg`) |
+| `optuna_configs.py` | `suggest_*_clf/reg()` для **всех** моделей (вкл. `ebm` из `interpret`), `SPACES`, `suggest()`, `apply_params()` |
+| `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare`, `tune_optuna`, `save_optuna_plots` |
+| `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_plot`, `shap_plots`, `interpret_clf/reg` |
+| `pipeline.py` | Готовая цепочка: `run_clf` / `run_reg` / `run` |
 
-## Запуск
+## Сборка в ноутбуке (копипаст)
+
+```python
+# 1. EDA — по одной ячейке на график
+from eda import print_summary, plot_target, plot_distributions, plot_boxplots, plot_corr_heatmap, plot_categorical_bars, plot_pairplot
+from missing import missing_report, plot_missing
+print_summary(df, "target", "clf"); missing_report(df); plot_missing(df)
+plot_target(df, "target", "clf"); plot_distributions(X); plot_boxplots(X)
+plot_corr_heatmap(df, "target"); plot_categorical_bars(X); plot_pairplot(df, "target", "clf")
+
+# 2. Выбросы (только train!) + матрица флагов
+from outliers import isolation_flags, flags_matrix, plot_anomalies
+flags = isolation_flags(Xtr_num); plot_anomalies(Xtr_num, flags)
+m = flags_matrix(Xtr_num)  # iqr/mad/isolation/outlier_any
+
+# 3. Модели + Optuna-конфиги (все модели покрыты)
+from models import get_models_clf; from optuna_configs import suggest, SPACES
+models = get_models_clf()  # + ebm_clf из interpret
+
+# 4. Обучение целиком
+from pipeline import run_clf, run_reg
+run_clf(df, target="churn", trials=30, use_smote=True, out="reports/clf")
+```
+
+## CLI
 
 ```bash
 pip install -r requirements.txt
-
-# Демо без данных (синтетика: классификация + регрессия)
-python main.py
-
-# Свой датасет (CSV/XLSX/Parquet)
-python main.py --data data.csv --target price
-python main.py --data data.csv --target churn --task classification --trials 50 --smote
-python main.py --data data.csv --target y --drop-anomalies --out reports/exp1
+python main.py --data data.csv --target churn --task clf --trials 50 --smote
+python main.py --data data.csv --target price --task reg --trials 30
 ```
 
-Выход: `reports/<exp>/*.png` (EDA, аномалии, optuna, метрики, SHAP) + `model.joblib` + `cv_results.csv`.
-
-## Файлы
-
-- `ml.py` — весь пайплайн (~350 строк): EDA, пропуски, аномалии, признаки, CV, бейслайны, Optuna, интерпретация.
-- `main.py` — CLI + синтетическое демо с пропусками/категориями/выбросами.
-- `requirements.txt` — **только** разрешённые библиотеки с экзамена.
-- `.gitignore`, `README.md`.
-
-## Разрешённые библиотеки (Google Sheet)
-
-`scikit-learn, xgboost, catboost, lightgbm, matplotlib, seaborn, pandas, numpy,
-missingno, joblib, statsmodels, scipy, pyod, category_encoders, optuna,
-imbalanced-learn, shap, openpyxl, plotly, tensorflow, torch, pyarrow,
-streamlit, dash, streamlit_option_menu, interpret`.
-Других зависимостей нет — всё опциональное обёрнуто в `try/except`, пайплайн
-запускается даже на голом `sklearn+pandas`.
+Только разрешённые библиотеки; опциональные (`xgb/lgbm/cat/shap/pyod/interpret`) — в `try/except`.

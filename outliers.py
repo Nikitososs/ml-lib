@@ -1,0 +1,64 @@
+"""Выбросы train-only: IQR/MAD/Z-флаги + IsolationForest/pyod + матрица флагов."""
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from common import HAS_PYOD, RND, save
+from sklearn.ensemble import IsolationForest
+
+
+def _validate(frame: pd.DataFrame) -> None:
+    if frame.empty:
+        raise ValueError("Пустой DataFrame для детекции.")
+    if frame.isna().any().any():
+        raise ValueError("Сначала импутация (train-only), потом детекция.")
+    if not all(pd.api.types.is_numeric_dtype(t) for t in frame.dtypes):
+        raise ValueError("Только числовые признаки.")
+
+
+def iqr_flags(frame: pd.DataFrame, k: float = 1.5) -> pd.DataFrame:
+    q1, q3 = frame.quantile(0.25), frame.quantile(0.75)
+    iqr = q3 - q1
+    return (frame.lt(q1 - k * iqr) | frame.gt(q3 + k * iqr))
+
+
+def mad_flags(frame: pd.DataFrame, thr: float = 3.5) -> pd.DataFrame:
+    med = frame.median()
+    mad = frame.sub(med).abs().median().replace(0, np.nan)
+    return ((0.6745 * frame.sub(med).div(mad)).abs().gt(thr).fillna(False))
+
+
+def isolation_flags(frame: pd.DataFrame, frac: float = 0.02) -> np.ndarray:
+    """1=inlier, -1=outlier. pyod.IForest если есть, иначе sklearn."""
+    Xn = frame.values
+    if len(Xn) < 10:
+        return np.ones(len(Xn))
+    if HAS_PYOD:
+        try:
+            from pyod.models.iforest import IForest
+            return np.where(IForest(contamination=frac, random_state=RND).fit_predict(Xn) == 0, -1, 1)
+        except Exception:
+            pass
+    return IsolationForest(contamination=frac, random_state=RND).fit_predict(Xn)
+
+
+def flags_matrix(X_num: pd.DataFrame, frac: float = 0.02) -> pd.DataFrame:
+    """Матрица флагов: iqr/mad/isolation по строкам + столбец outlier_any."""
+    filled = X_num.fillna(X_num.median(numeric_only=True))
+    _validate(filled)
+    m = pd.DataFrame(index=X_num.index)
+    m["iqr"] = iqr_flags(filled).any(axis=1)
+    m["mad"] = mad_flags(filled).any(axis=1)
+    m["isolation"] = isolation_flags(filled, frac) == -1
+    m["outlier_any"] = m[["iqr", "mad", "isolation"]].any(axis=1)
+    return m
+
+
+def plot_anomalies(Xtr_num: pd.DataFrame, flags: np.ndarray, out="reports") -> None:
+    col = Xtr_num.columns[0] if len(Xtr_num.columns) else None
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.scatter(range(len(flags)), Xtr_num[col].values if col is not None else range(len(flags)),
+               c=np.where(flags == -1, "red", "steelblue"), s=8, alpha=0.6)
+    ax.set_title(f"Anomalies: {(flags == -1).sum()} / {len(flags)} ({col})")
+    save(fig, f"{out}/07_anomalies.png")
+    print(f"[ANOMALY] outliers={(flags == -1).sum()}")
