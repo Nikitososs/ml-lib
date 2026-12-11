@@ -16,7 +16,7 @@
 | `models.py` | `get_models_clf()`: dummy/logreg/nb/lda/knn/svc/tree/bag/rf/et/ada/gb/hgb/mlp/stack/ebm(+xgb/lgbm/cat); `get_models_reg()`: dummy/linear/ridge/lasso/elastic/huber/knn/svr/tree/bag/rf/et/ada/gb/hgb/mlp/poly_ridge/spline/gpr/plsr/stack/ebm(+xgb/lgbm/cat) |
 | `optuna_configs.py` | Декларативные `*_SPACE` конфиги всех моделей + `BUDGETS` (лимит trials) + движок `suggest_from_space()` / `suggest()` / `apply_params()` |
 | `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare`, `optuna_call` (study+рефит+время), `tune_optuna`, `save_optuna_plots` |
-| `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_plot`, `shap_plots`, `interpret_clf/reg` |
+| `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_plot`, `shap_plots`, `ebm_global_plot` (вклады термов explain_global), `ebm_local_plot` (explain_local), `interpret_clf/reg` |
 | `metrics.py` | `metrics_clf` (accuracy/f1/precision/recall/roc_auc), `metrics_reg` (rmse/mae/r2) |
 | `pipeline.py` | Готовая цепочка: `run_clf` / `run_reg` / `run` |
 

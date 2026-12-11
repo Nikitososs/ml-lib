@@ -1,7 +1,7 @@
 """Интерпретация: мелкие функции графиков + тонкие run_* по задачам.
 
 plot_confusion_matrix / plot_roc_curve / plot_regression_diagnostics /
-permutation_plot / shap_plots — каждая один артефакт.
+permutation_plot / shap_plots / ebm_global_plot / ebm_local_plot — каждая один артефакт.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -79,6 +79,75 @@ def shap_plots(pipe, Xt, out="reports") -> None:
         print(f"[SHAP] skip: {e}")
 
 
+def _final_estimator(pipe):
+    """Модель — последний шаг пайпа (работает и для ImbPipeline)."""
+    try:
+        return pipe[-1]
+    except Exception:
+        return list(pipe.named_steps.values())[-1]
+
+
+def is_ebm(pipe) -> bool:
+    """EBM ли в конце пайпа (нативные вклады вместо/вместе SHAP)."""
+    try:
+        return "ExplainableBoosting" in type(_final_estimator(pipe)).__name__
+    except Exception:
+        return False
+
+
+def ebm_global_plot(pipe, feat, out="reports") -> None:
+    """Вклады EBM: explain_global -> средний |вклад| термов (glassbox)."""
+    if not is_ebm(pipe):
+        return
+    try:
+        g = _final_estimator(pipe).explain_global()
+        d = g.data()
+        names = list(d.get("names", []))
+        scores = np.asarray(d.get("scores", []), dtype=float)
+        order = np.argsort(np.abs(scores))[::-1][:15]
+        labels = [names[i] if i < len(names) else (list(feat)[i] if feat is not None and i < len(feat) else f"f{i}")
+                  for i in order]
+        s = pd.Series(np.abs(scores[order]), index=labels).sort_values()
+        fig, ax = plt.subplots(figsize=(7, max(3, len(s) * 0.35)))
+        s.plot.barh(ax=ax); ax.set_title("EBM global contributions (mean |term| top15)")
+        save(fig, f"{out}/17_ebm_global.png")
+        print(f"[EBM-GLOBAL]\n{s.sort_values(ascending=False).head(10)}")
+    except Exception as e:
+        print(f"[EBM-GLOBAL] skip: {e}")
+
+
+def ebm_local_plot(pipe, Xt, feat, out="reports", n: int = 100) -> None:
+    """Вклады EBM на объектах: explain_local -> средний |вклад| по сэмплу."""
+    if not is_ebm(pipe) or Xt is None:
+        return
+    try:
+        ebm = _final_estimator(pipe)
+        Xs = Xt[:min(n, len(Xt))]
+        loc = ebm.explain_local(Xs)
+        d = loc.data()
+        if not isinstance(d, dict):  # interpret 0.7.x: local лежит во внутреннем dict
+            d = getattr(loc, "_internal_obj", {}) or {}
+        if "specific" in d:  # per-sample dicts: [{names, scores, ...}]
+            spec = d["specific"]
+            names = list(spec[0].get("names", [])) if spec else []
+            scores = np.array([np.asarray(s.get("scores", []), dtype=float) for s in spec])
+            m = np.abs(scores).mean(axis=0)
+        else:
+            names = list(d.get("names", []))
+            scores = np.asarray(d.get("scores", []), dtype=float)
+            m = np.abs(scores).mean(axis=0) if scores.ndim == 2 else np.abs(scores)
+        order = np.argsort(m)[::-1][:15]
+        labels = [names[i] if i < len(names) else (list(feat)[i] if feat is not None and i < len(feat) else f"f{i}")
+                  for i in order]
+        s = pd.Series(m[order], index=labels).sort_values()
+        fig, ax = plt.subplots(figsize=(7, max(3, len(s) * 0.35)))
+        s.plot.barh(ax=ax); ax.set_title(f"EBM local contributions (mean |term|, n={len(Xs)})")
+        save(fig, f"{out}/18_ebm_local.png")
+        print(f"[EBM-LOCAL]\n{s.sort_values(ascending=False).head(10)}")
+    except Exception as e:
+        print(f"[EBM-LOCAL] skip: {e}")
+
+
 def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
     pred = pipe.predict(Xte)
     try:
@@ -91,6 +160,8 @@ def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
     Xt, feat = transformed_features(pipe, Xte)
     permutation_plot(pipe, Xt, feat, yte, out)
     shap_plots(pipe, Xt, out)
+    ebm_global_plot(pipe, feat, out)
+    ebm_local_plot(pipe, Xt, feat, out)
     return metrics
 
 
@@ -101,4 +172,6 @@ def interpret_reg(pipe, Xte, yte, out="reports") -> dict:
     Xt, feat = transformed_features(pipe, Xte)
     permutation_plot(pipe, Xt, feat, yte, out)
     shap_plots(pipe, Xt, out)
+    ebm_global_plot(pipe, feat, out)
+    ebm_local_plot(pipe, Xt, feat, out)
     return metrics
