@@ -1,7 +1,6 @@
 """EDA-примитивы: каждый — одна сетка графиков по ВСЕМ признакам. Год-метода нет.
 
-Дополнительно из проектов: plot_mi_scores (MI-отбор, DOTA feature_visualization),
-plot_pca2d (DOTA dimensionality_visualization).
+Дополнительно: plot_mi_scores (MI-отбор признаков), plot_pca2d (PCA-проекция).
 pipeline вызывает их по одному (см. pipeline.run_clf/run_reg).
 """
 import matplotlib.pyplot as plt
@@ -108,7 +107,7 @@ def plot_pairplot(df: pd.DataFrame, target: str, task: str, out="reports", max_c
 
 
 def plot_mi_scores(X: pd.DataFrame, y: pd.Series, task: str, out="reports", top: int = 20) -> None:
-    """Mutual information признаков с таргетом (идея DOTA feature_visualization)."""
+    """Mutual information признаков с таргетом."""
     from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
     df = X.copy()
     for c in df.select_dtypes(include=np.number).columns:
@@ -126,7 +125,7 @@ def plot_mi_scores(X: pd.DataFrame, y: pd.Series, task: str, out="reports", top:
 
 
 def plot_pca2d(X: pd.DataFrame, y: pd.Series, task: str, out="reports") -> None:
-    """PCA 2D scatter, hue=таргет (идея DOTA dimensionality_visualization)."""
+    """PCA 2D scatter, hue=таргет."""
     from sklearn.decomposition import PCA
     from sklearn.preprocessing import StandardScaler
     Xn = X.select_dtypes(include=np.number).dropna(axis=1, how="all")

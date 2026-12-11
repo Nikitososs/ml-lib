@@ -45,11 +45,9 @@ def cv_compare(pipes: dict, Xtr, ytr, task: str, cv_splits=5) -> pd.DataFrame:
 
 
 def optuna_call(models_fn, pre, Xtr, ytr, tune_name: str, task: str, trials: int, use_smote=False) -> dict:
-    """Вызов Optuna в стиле mls4 BaseOptimizer.optuna_params.
+    """Вызов Optuna: study + objective из конфига, рефит лучшего на всём train.
 
-    Создаёт study + objective (конфиг из optuna_configs), оптимизирует,
-    рефитит лучший пайплайн на всём train. Возвращает mls4-формат:
-    {best_params, best_score, best_model, optimizing_time, study}.
+    Возвращает {best_params, best_score, best_model, optimizing_time, study}.
     """
     import time
     import optuna

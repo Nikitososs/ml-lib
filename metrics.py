@@ -1,4 +1,4 @@
-"""Метрики отдельным файлом: metrics_clf / metrics_reg (как mls4 libs/Metrics)."""
+"""Метрики отдельным файлом: metrics_clf / metrics_reg."""
 from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error, precision_score,
                              recall_score, r2_score, roc_auc_score, root_mean_squared_error)
 

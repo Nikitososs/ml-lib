@@ -1,8 +1,4 @@
-"""Модели: явные реестры _clf / _reg с дублированием (без автоопределения задачи).
-
-Покрыты все семейства из DOTA (NB/LDA/logreg/KNN/SVC/дерево/бэггинг/RF/ET/Ada/GB/HGB/MLP),
-mls4 (Lasso/Elastic/Poly/SVR/Stacking/...+бустинги) и kanss (Huber/GPR/PLS/Spline/EBM/MLP).
-"""
+"""Модели: явные реестры _clf / _reg с дублированием (без автоопределения задачи)."""
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import (AdaBoostClassifier, AdaBoostRegressor, BaggingClassifier,
@@ -27,7 +23,7 @@ from common import HAS_CAT, HAS_INT, HAS_LGB, HAS_XGB, RND
 
 
 def get_models_clf() -> dict:
-    """Классификация: бейслайны + все семейства DOTA (суффикс _clf)."""
+    """Классификация: бейслайны + полные семейства (суффикс _clf)."""
     m = {"dummy_clf": DummyClassifier(strategy="stratified"),
          "logreg_clf": LogisticRegression(max_iter=2000, class_weight="balanced"),
          "nb_clf": GaussianNB(),
@@ -48,8 +44,7 @@ def get_models_clf() -> dict:
              final_estimator=LogisticRegression(max_iter=2000), cv=3, n_jobs=-1)}
     if HAS_INT:
         from interpret.glassbox import ExplainableBoostingClassifier
-        # BASE_PARAMS как в kanss: быстрые дефолты вместо библиотечных (max_rounds=50000/outer_bags=14)
-        m["ebm_clf"] = ExplainableBoostingClassifier(max_bins=1024, max_rounds=300, outer_bags=4,
+        m["ebm_clf"] = ExplainableBoostingClassifier(max_rounds=2000, outer_bags=8,
                                                      random_state=RND, n_jobs=1)
     if HAS_XGB:
         from xgboost import XGBClassifier
@@ -65,7 +60,7 @@ def get_models_clf() -> dict:
 
 
 def get_models_reg() -> dict:
-    """Регрессия: бейслайны + все семейства mls4/kanss (суффикс _reg)."""
+    """Регрессия: бейслайны + полные семейства (суффикс _reg)."""
     from sklearn.cross_decomposition import PLSRegression
     m = {"dummy_reg": DummyRegressor(strategy="mean"),
          "linear_reg": LinearRegression(),
@@ -93,7 +88,7 @@ def get_models_reg() -> dict:
              final_estimator=Ridge(), cv=3, n_jobs=-1)}
     if HAS_INT:
         from interpret.glassbox import ExplainableBoostingRegressor
-        m["ebm_reg"] = ExplainableBoostingRegressor(max_bins=1024, max_rounds=300, outer_bags=4,
+        m["ebm_reg"] = ExplainableBoostingRegressor(max_rounds=2000, outer_bags=8,
                                                     random_state=RND, n_jobs=1)
     if HAS_XGB:
         from xgboost import XGBRegressor

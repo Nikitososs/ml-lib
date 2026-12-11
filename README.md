@@ -13,11 +13,11 @@
 | `missing.py` | `missing_report` (таблица), `plot_missing` (missingno матрица+bar) |
 | `outliers.py` | `iqr_flags`, `mad_flags`, `isolation_flags` (pyod/sklearn, train-only), `flags_matrix` (матрица iqr/mad/isolation), `plot_anomalies` |
 | `features.py` | `add_date_parts`, `build_preprocessor_clf` / `build_preprocessor_reg` |
-| `models.py` | `get_models_clf()`: dummy/logreg/nb/lda/knn/svc/tree/bag/rf/et/ada/gb/hgb/mlp/stack/ebm(+xgb/lgbm/cat); `get_models_reg()`: dummy/linear/ridge/lasso/elastic/huber/knn/svr/tree/bag/rf/et/ada/gb/hgb/mlp/poly_ridge/spline/gpr/plsr/stack/ebm(+xgb/lgbm/cat) — все семейства DOTA+mls4+kanss |
-| `optuna_configs.py` | Декларативные `*_SPACE` конфиги всех моделей (mls4-формат) + `BUDGETS` (kanss search_budget) + движок `suggest_from_space()` / `suggest()` / `apply_params()` |
-| `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare`, `optuna_call` (mls4 `optuna_params`-style: study+рефит+время), `tune_optuna`, `save_optuna_plots` |
+| `models.py` | `get_models_clf()`: dummy/logreg/nb/lda/knn/svc/tree/bag/rf/et/ada/gb/hgb/mlp/stack/ebm(+xgb/lgbm/cat); `get_models_reg()`: dummy/linear/ridge/lasso/elastic/huber/knn/svr/tree/bag/rf/et/ada/gb/hgb/mlp/poly_ridge/spline/gpr/plsr/stack/ebm(+xgb/lgbm/cat) |
+| `optuna_configs.py` | Декларативные `*_SPACE` конфиги всех моделей + `BUDGETS` (лимит trials) + движок `suggest_from_space()` / `suggest()` / `apply_params()` |
+| `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare`, `optuna_call` (study+рефит+время), `tune_optuna`, `save_optuna_plots` |
 | `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_plot`, `shap_plots`, `interpret_clf/reg` |
-| `metrics.py` | `metrics_clf` (accuracy/f1/precision/recall/roc_auc), `metrics_reg` (rmse/mae/r2) — как mls4 `libs/Metrics` |
+| `metrics.py` | `metrics_clf` (accuracy/f1/precision/recall/roc_auc), `metrics_reg` (rmse/mae/r2) |
 | `pipeline.py` | Готовая цепочка: `run_clf` / `run_reg` / `run` |
 
 ## Сборка в ноутбуке (копипаст)
