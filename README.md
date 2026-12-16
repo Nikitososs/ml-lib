@@ -12,6 +12,7 @@ ml-lib/
 ├── main.py                         # CLI: --data --target --labels --sep --task
 ├── ml.py                           # фасад: from pipeline.pipeline import run_*
 ├── core/common.py                  # RND, save, флаги опциональных либ
+├── data/io.py                      # load_data (csv/xlsx/parquet, sep), attach_labels
 ├── eda/eda_methods.py              # print_summary, plot_target/distributions/boxplots/
 │                                   # corr_heatmap/categorical_bars/pairplot/mi/pca
 ├── missing/report.py               # missing_report, plot_missing (missingno)
