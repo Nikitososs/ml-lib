@@ -20,7 +20,8 @@ from sklearn.preprocessing import PolynomialFeatures, SplineTransformer
 from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
-from core.common import HAS_CAT, HAS_INT, HAS_LGB, HAS_XGB, RND
+import paths
+from common import HAS_CAT, HAS_INT, HAS_LGB, HAS_XGB, RND
 
 
 def _merge(*parts: dict) -> dict:

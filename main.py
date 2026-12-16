@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import argparse
 
-from data.io import attach_labels, load_data
-from pipeline.pipeline import run
+import paths
+from loader import attach_labels, load_data
+from pipeline import run
 
 
 def _base_parser():

@@ -4,8 +4,9 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from core.common import save
-from features.engineering import mi_scores, pca_embedding
+import paths
+from common import save
+from engineering import mi_scores, pca_embedding
 
 
 def num_cols(X: pd.DataFrame) -> list:

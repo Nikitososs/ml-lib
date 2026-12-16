@@ -1,7 +1,8 @@
 """Train/test-сплит: явные функции _clf / _reg."""
 from sklearn.model_selection import train_test_split
 
-from core.common import RND
+import paths
+from common import RND
 
 
 def split_clf(X, y, test_size, seed=RND):

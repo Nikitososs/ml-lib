@@ -3,8 +3,9 @@ import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
-from core.common import HAS_IMB, HAS_OPT, RND, save
-from models.optuna_configs import NO_TUNE, apply_params, budget, suggest
+import paths
+from common import HAS_IMB, HAS_OPT, RND, save
+from optuna_configs import NO_TUNE, apply_params, budget, suggest
 
 SCORING_CLF = "f1_weighted"
 SCORING_REG = "neg_root_mean_squared_error"

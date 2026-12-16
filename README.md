@@ -3,49 +3,55 @@
 Каждая функция — короткая (≤12 строк) независимая ячейка. Копируешь нужные
 функции в ноутбук и собираешь пайплайн. Без автоопределения задачи — явные
 постфиксы `_clf` / `_reg`. Полный цикл CRISP-DM: EDA → пропуски → выбросы →
-предобработка → фичи → модели → обучение/тестирование → интерпретация.
+базовая предобработка → фича-инжиниринг → модели → обучение → тестирование →
+интерпретация.
 
 ## Структура
 
 ```
 ml-lib/
 ├── main.py                         # CLI: --data --target --labels --sep --task
-├── ml.py                           # фасад: from pipeline.pipeline import run_*
-├── core/common.py                  # RND, save, флаги опциональных либ
-├── data/io.py                      # load_data (csv/xlsx/parquet, sep), attach_labels
-├── eda/eda_methods.py              # print_summary, plot_target/distributions/boxplots/
+├── ml.py                           # фасад: run / run_clf / run_reg
+├── paths.py                        # добавляет папки NN_* в sys.path
+├── 00_core/common.py               # RND, save, флаги опциональных либ
+├── 00_data/loader.py               # load_data (csv/xlsx/parquet, sep), attach_labels
+├── 01_eda/eda_methods.py           # print_summary, plot_target/distributions/boxplots/
 │                                   # corr_heatmap/categorical_bars/pairplot/mi/pca
-├── missing/report.py               # missing_report, plot_missing (missingno)
-├── outliers/detection.py           # iqr/mad/isolation flags, flags_matrix,
+├── 02_missing/report.py            # missing_report, plot_missing (missingno)
+├── 03_outliers/detection.py        # iqr/mad/isolation flags, flags_matrix,
 │                                   # plot_anomalies, flag_outliers, drop_outliers
-├── preprocessing/base.py           # build_preprocessor_clf / build_preprocessor_reg
-├── features/engineering.py         # add_date_parts, mi_scores, pca_embedding
-├── models/registry.py              # get_models_clf / get_models_reg (16 clf + 22 reg)
-├── models/optuna_configs.py        # *_SPACE конфиги, BUDGETS, suggest_from_space/suggest/apply_params
-├── training/train.py               # make_pipe, cv_compare_clf/reg, tune_optuna_clf/reg,
+├── 04_preprocessing/base.py        # build_preprocessor_clf / build_preprocessor_reg
+├── 05_features/engineering.py      # add_date_parts, mi_scores, pca_embedding
+├── 06_models/
+│   ├── registry.py                 # get_models_clf / get_models_reg (16 clf + 22 reg)
+│   └── optuna_configs.py           # *_SPACE, BUDGETS, suggest_from_space/suggest/apply_params
+├── 07_training/train.py            # make_pipe, cv_compare_clf/reg, tune_optuna_clf/reg,
 │                                   # refit_best_clf/reg, final_pipe_clf/reg, save_optuna_plots
-├── testing/splitting.py            # split_clf / split_reg
-├── testing/metrics.py              # metrics_clf / metrics_reg
-├── interpretation/interpretation.py# confusion/ROC/regression, permutation, SHAP,
-│                                   # EBM global/local вклады, interpret_clf/reg
-└── pipeline/pipeline.py            # eda_clf/reg, prepare_*, select_*, tune_*, run_clf/run_reg/run
+├── 08_testing/
+│   ├── splitting.py                # split_clf / split_reg
+│   └── metrics.py                  # metrics_clf / metrics_reg
+├── 09_interpretation/interpretation.py  # confusion/ROC/regression, permutation, SHAP,
+│                                        # EBM global/local вклады, interpret_clf/reg
+└── 10_pipeline/pipeline.py         # eda_clf/reg, prepare_*, select_*, tune_*, run_clf/run_reg/run
 ```
 
 ## Сборка в ноутбуке (копипаст)
 
 ```python
-from eda.eda_methods import (print_summary, plot_target, plot_distributions, plot_boxplots,
-                             plot_corr_heatmap, plot_categorical_bars, plot_pairplot,
-                             plot_mi_scores, plot_pca2d)
-from missing.report import missing_report, plot_missing
-from outliers.detection import flag_outliers, drop_outliers, flags_matrix
-from preprocessing.base import build_preprocessor_clf
-from features.engineering import add_date_parts
-from models.registry import get_models_clf
-from models.optuna_configs import suggest, SPACES
-from testing.splitting import split_clf
-from training.train import make_pipe_clf, cv_compare_clf, tune_optuna_clf
-from interpretation.interpretation import interpret_clf
+import paths  # один раз в начале ноутбука (добавляет NN_* папки в sys.path)
+
+from eda_methods import (print_summary, plot_target, plot_distributions, plot_boxplots,
+                         plot_corr_heatmap, plot_categorical_bars, plot_pairplot,
+                         plot_mi_scores, plot_pca2d)
+from report import missing_report, plot_missing
+from detection import flag_outliers, drop_outliers, flags_matrix
+from base import build_preprocessor_clf
+from engineering import add_date_parts
+from registry import get_models_clf
+from optuna_configs import suggest, SPACES
+from splitting import split_clf
+from train import make_pipe_clf, cv_compare_clf, tune_optuna_clf
+from interpretation import interpret_clf
 
 print_summary(df, "target", "clf"); missing_report(df); plot_missing(df)
 plot_target(df, "target", "clf"); plot_distributions(X); plot_boxplots(X)

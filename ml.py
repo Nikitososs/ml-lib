@@ -1,4 +1,5 @@
 """Совместимость: `import ml; ml.run/run_clf/run_reg(...)` — тонкий фасад над pipeline."""
-from pipeline.pipeline import run, run_clf, run_reg
+import paths
+from pipeline import run, run_clf, run_reg
 
 __all__ = ["run", "run_clf", "run_reg"]
