@@ -6,8 +6,8 @@ import seaborn as sns
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay
 
-from common import HAS_SHAP, RND, save
-from metrics import metrics_clf, metrics_reg
+from core.common import HAS_SHAP, RND, save
+from testing.metrics import metrics_clf, metrics_reg
 
 
 def _barh(series: pd.Series, title: str, path: str) -> None:

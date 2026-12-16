@@ -1,13 +1,11 @@
-"""EDA-примитивы: каждый — одна сетка графиков по ВСЕМ признакам. Год-метода нет.
-
-Дополнительно: mi_scores/plot_mi_scores, pca_embedding/plot_pca2d.
-"""
+"""EDA-примитивы: каждый — одна сетка графиков по ВСЕМ признакам."""
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from common import save
+from core.common import save
+from features.engineering import mi_scores, pca_embedding
 
 
 def num_cols(X: pd.DataFrame) -> list:
@@ -114,24 +112,6 @@ def plot_pairplot(df: pd.DataFrame, target: str, task: str, out="reports", max_c
     save(g.fig, f"{out}/10_pair.png")
 
 
-def _impute_for_mi(X: pd.DataFrame) -> pd.DataFrame:
-    df = X.copy()
-    for c in num_cols(df):
-        df[c] = df[c].fillna(df[c].median())
-    for c in cat_cols(df):
-        df[c] = pd.factorize(df[c].fillna("NA"))[0]
-    return df
-
-
-def mi_scores(X: pd.DataFrame, y: pd.Series, task: str) -> pd.Series:
-    """Mutual information каждого признака с таргетом."""
-    from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
-    mask = pd.Series(y).notna().values
-    fn = mutual_info_classif if task == "clf" else mutual_info_regression
-    mi = fn(_impute_for_mi(X).values[mask], pd.Series(y).values[mask], random_state=42)
-    return pd.Series(mi, index=X.columns)
-
-
 def plot_mi_scores(X: pd.DataFrame, y: pd.Series, task: str, out="reports", top: int = 20) -> None:
     """Барплот Mutual information (топ признаков)."""
     s = mi_scores(X, y, task).sort_values(ascending=False).head(top)
@@ -139,17 +119,6 @@ def plot_mi_scores(X: pd.DataFrame, y: pd.Series, task: str, out="reports", top:
     s.sort_values().plot.barh(ax=ax); ax.set_title(f"Mutual information (top{len(s)})")
     save(fig, f"{out}/15_mi.png")
     print(f"[MI]\n{s.head(10)}")
-
-
-def pca_embedding(X: pd.DataFrame) -> np.ndarray | None:
-    """2D PCA-вложение (None, если числовых мало)."""
-    from sklearn.decomposition import PCA
-    from sklearn.preprocessing import StandardScaler
-    Xn = X.select_dtypes(include=np.number).dropna(axis=1, how="all")
-    Xn = Xn.fillna(Xn.median(numeric_only=True))
-    if Xn.shape[1] < 2 or len(Xn) < 10:
-        return None
-    return PCA(n_components=2, random_state=42).fit_transform(StandardScaler().fit_transform(Xn.values))
 
 
 def _pca_scatter_clf(ax, Z, y) -> None:

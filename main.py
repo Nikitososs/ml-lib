@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline import run
+from pipeline.pipeline import run
 
 
 def _base_parser():
@@ -58,11 +58,18 @@ def attach_labels(df: pd.DataFrame, target: str, path: str | None) -> pd.DataFra
     return df
 
 
+def _run_kwargs(a) -> dict:
+    kw = dict(test_size=a.test_size, cv_splits=a.cv_splits,
+              drop_anomalies=a.drop_anomalies, out=a.out)
+    if a.task.startswith("cl"):
+        kw["use_smote"] = a.smote
+    return kw
+
+
 def main() -> None:
     a = parse()
     df = attach_labels(load_data(a.data, a.sep), a.target, a.labels)
-    run(df, target=a.target, task=a.task, trials=a.trials, test_size=a.test_size,
-        cv_splits=a.cv_splits, use_smote=a.smote, drop_anomalies=a.drop_anomalies, out=a.out)
+    run(df, target=a.target, task=a.task, trials=a.trials, **_run_kwargs(a))
 
 
 if __name__ == "__main__":

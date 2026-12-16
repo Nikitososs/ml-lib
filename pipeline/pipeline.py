@@ -4,17 +4,19 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
-from eda_methods import (plot_boxplots, plot_categorical_bars, plot_corr_heatmap,
-                         plot_distributions, plot_mi_scores, plot_pairplot, plot_pca2d,
-                         plot_target, print_summary)
-from features import add_date_parts, build_preprocessor_clf, build_preprocessor_reg
-from interpretation import interpret_clf, interpret_reg
-from missing import missing_report, plot_missing
-from models import get_models_clf, get_models_reg
-from outliers import drop_outliers, flag_outliers
-from train import (cv_compare_clf, cv_compare_reg, final_pipe_clf, final_pipe_reg,
-                   make_pipe_clf, make_pipe_reg, save_optuna_plots, split_clf, split_reg,
-                   tune_optuna_clf, tune_optuna_reg)
+from eda.eda_methods import (plot_boxplots, plot_categorical_bars, plot_corr_heatmap,
+                             plot_distributions, plot_mi_scores, plot_pairplot, plot_pca2d,
+                             plot_target, print_summary)
+from features.engineering import add_date_parts
+from interpretation.interpretation import interpret_clf, interpret_reg
+from missing.report import missing_report, plot_missing
+from models.registry import get_models_clf, get_models_reg
+from outliers.detection import drop_outliers, flag_outliers
+from preprocessing.base import build_preprocessor_clf, build_preprocessor_reg
+from testing.splitting import split_clf, split_reg
+from training.train import (cv_compare_clf, cv_compare_reg, final_pipe_clf, final_pipe_reg,
+                            make_pipe_clf, make_pipe_reg, save_optuna_plots,
+                            tune_optuna_clf, tune_optuna_reg)
 
 
 def _ensure_out(out):

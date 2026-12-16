@@ -2,7 +2,7 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from common import HAS_MSNO, save
+from core.common import HAS_MSNO, save
 
 
 def missing_report(df: pd.DataFrame) -> pd.DataFrame:

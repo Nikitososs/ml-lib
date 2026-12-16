@@ -1,10 +1,10 @@
 """Обучение: CV, Optuna, финальный fit — всё мелкими функциями."""
 import pandas as pd
-from sklearn.model_selection import KFold, StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
-from common import HAS_IMB, HAS_OPT, RND, save
-from optuna_configs import NO_TUNE, apply_params, budget, suggest
+from core.common import HAS_IMB, HAS_OPT, RND, save
+from models.optuna_configs import NO_TUNE, apply_params, budget, suggest
 
 SCORING_CLF = "f1_weighted"
 SCORING_REG = "neg_root_mean_squared_error"
@@ -27,14 +27,6 @@ def make_pipe_clf(pre, model, use_smote=False):
 
 def make_pipe_reg(pre, model):
     return Pipeline([("pre", pre), ("reg", model)])
-
-
-def split_clf(X, y, test_size, seed=RND):
-    return train_test_split(X, y, test_size=test_size, random_state=seed, stratify=y)
-
-
-def split_reg(X, y, test_size, seed=RND):
-    return train_test_split(X, y, test_size=test_size, random_state=seed)
 
 
 def _cv_score(pipe, X, y, cv, scoring):

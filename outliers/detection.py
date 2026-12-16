@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from common import HAS_PYOD, RND, save
+from core.common import HAS_PYOD, RND, save
 from sklearn.ensemble import IsolationForest
 
 
