@@ -1,7 +1,4 @@
-"""Сборка решения: run_clf / run_reg — явная цепочка мелких методов, без скрытых хелперов.
-
-Каждая строка ниже = одна ячейка ноутбука (копипаст). Постфиксы _clf/_reg везде.
-"""
+"""Сборка решения: run_clf / run_reg — цепочки мелких методов."""
 from pathlib import Path
 
 import joblib
@@ -14,112 +11,173 @@ from features import add_date_parts, build_preprocessor_clf, build_preprocessor_
 from interpretation import interpret_clf, interpret_reg
 from missing import missing_report, plot_missing
 from models import get_models_clf, get_models_reg
-from optuna_configs import apply_params
-from outliers import flags_matrix, isolation_flags, plot_anomalies
-from train import (cv_compare, make_pipe_clf, make_pipe_reg, save_optuna_plots, split_clf,
-                   split_reg, tune_optuna)
+from outliers import drop_outliers, flag_outliers
+from train import (cv_compare_clf, cv_compare_reg, final_pipe_clf, final_pipe_reg,
+                   make_pipe_clf, make_pipe_reg, save_optuna_plots, split_clf, split_reg,
+                   tune_optuna_clf, tune_optuna_reg)
 
 
-def run_clf(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30,
-            use_smote=False, drop_anomalies=False, out="reports") -> dict:
+def _ensure_out(out):
     out = str(out); Path(out).mkdir(parents=True, exist_ok=True)
-    # --- EDA: каждая строка отдельная ячейка ---
-    print_summary(df, target, "clf")
-    missing_report(df)
-    plot_missing(df, out)
+    return out
+
+
+def _result(task, cvtab, metrics, tune_name, res):
+    return {"task": task, "cv": cvtab, "test": metrics, "model": tune_name, "params": res.get("params", {})}
+
+
+# --- EDA: мелкие шаги ---
+def _eda_dist_clf(df, target, out):
     X = df.drop(columns=[target])
     plot_target(df, target, "clf", out)
     plot_distributions(X, out)
     plot_boxplots(X, out)
     plot_corr_heatmap(df, target, out)
+
+
+def _eda_rel_clf(df, target, out):
+    X = df.drop(columns=[target])
     plot_categorical_bars(X, out)
     plot_pairplot(df, target, "clf", out)
     plot_mi_scores(X, df[target], "clf", out)
     plot_pca2d(X, df[target], "clf", out)
-    # --- признаки + сплит ---
-    X = add_date_parts(df.drop(columns=[target]).copy()); y = df[target].copy()
-    pre, num, cat = build_preprocessor_clf(X)
-    Xtr, Xte, ytr, yte = split_clf(X, y, test_size)
-    # --- выбросы train-only + матрица флагов ---
-    if num:
-        filled = Xtr[num].fillna(Xtr[num].median(numeric_only=True))
-        flags = isolation_flags(filled)
-        plot_anomalies(Xtr[num], flags, out)
-        m = flags_matrix(Xtr[num]); m.to_csv(f"{out}/07_flags_matrix.csv")
-        print(f"[FLAGS]\n{m.sum()}")
-        if drop_anomalies:
-            keep = flags == 1
-            Xtr, ytr = Xtr.iloc[keep], ytr.iloc[keep]
-    # --- обучение: CV всех моделей, Optuna топ-1, финал ---
-    pipes = {n: make_pipe_clf(pre, m_, use_smote) for n, m_ in get_models_clf().items()}
-    cvtab = cv_compare(pipes, Xtr, ytr, "clf", cv_splits)
-    tune_name = next((r for r in cvtab["model"] if r != "dummy_clf"), cvtab.iloc[0]["model"])
-    res = tune_optuna(get_models_clf, pre, Xtr, ytr, tune_name, "clf", trials, use_smote)
-    if "study" in res:
-        save_optuna_plots(res["study"], out)
-    if res.get("best_model") is not None:
-        pipe = res["best_model"]  # уже отрефичен на всём train внутри optuna_call
-    else:
-        final = apply_params(get_models_clf()[tune_name], tune_name, res.get("params", {}))
-        pipe = make_pipe_clf(pre, final, use_smote)
-        pipe.fit(Xtr, ytr)
-    metrics = interpret_clf(pipe, Xte, yte, out)
-    joblib.dump(pipe, f"{out}/model.joblib"); cvtab.to_csv(f"{out}/cv_results.csv", index=False)
-    print(f"[SAVE] model.joblib + plots -> {Path(out).resolve()}")
-    return {"task": "clf", "cv": cvtab, "test": metrics, "model": tune_name, "params": res.get("params", {})}
 
 
-def run_reg(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30,
-            drop_anomalies=False, out="reports") -> dict:
-    out = str(out); Path(out).mkdir(parents=True, exist_ok=True)
-    # --- EDA: каждая строка отдельная ячейка ---
-    print_summary(df, target, "reg")
+def eda_clf(df, target, out="reports"):
+    print_summary(df, target, "clf")
     missing_report(df)
     plot_missing(df, out)
+    _eda_dist_clf(df, target, out)
+    _eda_rel_clf(df, target, out)
+
+
+def _eda_dist_reg(df, target, out):
     X = df.drop(columns=[target])
     plot_target(df, target, "reg", out)
     plot_distributions(X, out)
     plot_boxplots(X, out)
     plot_corr_heatmap(df, target, out)
+
+
+def _eda_rel_reg(df, target, out):
+    X = df.drop(columns=[target])
     plot_categorical_bars(X, out)
     plot_pairplot(df, target, "reg", out)
     plot_mi_scores(X, df[target], "reg", out)
     plot_pca2d(X, df[target], "reg", out)
-    # --- признаки + сплит ---
-    X = add_date_parts(df.drop(columns=[target]).copy()); y = df[target].copy()
+
+
+def eda_reg(df, target, out="reports"):
+    print_summary(df, target, "reg")
+    missing_report(df)
+    plot_missing(df, out)
+    _eda_dist_reg(df, target, out)
+    _eda_rel_reg(df, target, out)
+
+
+# --- подготовка / выбросы ---
+def prepare_clf(df, target, test_size):
+    X = add_date_parts(df.drop(columns=[target]).copy())
+    y = df[target].copy()
+    pre, num, cat = build_preprocessor_clf(X)
+    Xtr, Xte, ytr, yte = split_clf(X, y, test_size)
+    return pre, num, Xtr, Xte, ytr, yte
+
+
+def prepare_reg(df, target, test_size):
+    X = add_date_parts(df.drop(columns=[target]).copy())
+    y = df[target].copy()
     pre, num, cat = build_preprocessor_reg(X)
     Xtr, Xte, ytr, yte = split_reg(X, y, test_size)
-    # --- выбросы train-only + матрица флагов ---
-    if num:
-        filled = Xtr[num].fillna(Xtr[num].median(numeric_only=True))
-        flags = isolation_flags(filled)
-        plot_anomalies(Xtr[num], flags, out)
-        m = flags_matrix(Xtr[num]); m.to_csv(f"{out}/07_flags_matrix.csv")
-        print(f"[FLAGS]\n{m.sum()}")
-        if drop_anomalies:
-            keep = flags == 1
-            Xtr, ytr = Xtr.iloc[keep], ytr.iloc[keep]
-    # --- обучение: CV всех моделей, Optuna топ-1, финал ---
-    pipes = {n: make_pipe_reg(pre, m_) for n, m_ in get_models_reg().items()}
-    cvtab = cv_compare(pipes, Xtr, ytr, "reg", cv_splits)
-    tune_name = next((r for r in cvtab["model"] if r not in ("dummy_reg", "linear_reg")), cvtab.iloc[0]["model"])
-    res = tune_optuna(get_models_reg, pre, Xtr, ytr, tune_name, "reg", trials)
+    return pre, num, Xtr, Xte, ytr, yte
+
+
+def anomaly_step(Xtr, ytr, num, out, drop_anomalies):
+    if not num:
+        return Xtr, ytr
+    flags = flag_outliers(Xtr[num], out)
+    return drop_outliers(Xtr, ytr, flags) if drop_anomalies else (Xtr, ytr)
+
+
+# --- выбор модели / тюнинг ---
+def _pipes_clf(pre, use_smote):
+    return {n: make_pipe_clf(pre, m, use_smote) for n, m in get_models_clf().items()}
+
+
+def _pick_tune_clf(cvtab):
+    cands = [m for m in cvtab["model"] if m != "dummy_clf"]
+    return cands[0] if cands else cvtab.iloc[0]["model"]
+
+
+def select_clf(pre, Xtr, ytr, cv_splits, use_smote):
+    cvtab = cv_compare_clf(_pipes_clf(pre, use_smote), Xtr, ytr, cv_splits)
+    return cvtab, _pick_tune_clf(cvtab)
+
+
+def tune_clf(pre, Xtr, ytr, name, trials, use_smote, out):
+    res = tune_optuna_clf(get_models_clf, pre, Xtr, ytr, name, trials, use_smote)
     if "study" in res:
         save_optuna_plots(res["study"], out)
-    if res.get("best_model") is not None:
-        pipe = res["best_model"]  # уже отрефичен на всём train внутри optuna_call
-    else:
-        final = apply_params(get_models_reg()[tune_name], tune_name, res.get("params", {}))
-        pipe = make_pipe_reg(pre, final)
-        pipe.fit(Xtr, ytr)
-    metrics = interpret_reg(pipe, Xte, yte, out)
-    joblib.dump(pipe, f"{out}/model.joblib"); cvtab.to_csv(f"{out}/cv_results.csv", index=False)
+    return res
+
+
+def _pipes_reg(pre):
+    return {n: make_pipe_reg(pre, m) for n, m in get_models_reg().items()}
+
+
+def _pick_tune_reg(cvtab):
+    cands = [m for m in cvtab["model"] if m not in ("dummy_reg", "linear_reg")]
+    return cands[0] if cands else cvtab.iloc[0]["model"]
+
+
+def select_reg(pre, Xtr, ytr, cv_splits):
+    cvtab = cv_compare_reg(_pipes_reg(pre), Xtr, ytr, cv_splits)
+    return cvtab, _pick_tune_reg(cvtab)
+
+
+def tune_reg(pre, Xtr, ytr, name, trials, out):
+    res = tune_optuna_reg(get_models_reg, pre, Xtr, ytr, name, trials)
+    if "study" in res:
+        save_optuna_plots(res["study"], out)
+    return res
+
+
+def save_run(out, pipe, cvtab):
+    joblib.dump(pipe, f"{out}/model.joblib")
+    cvtab.to_csv(f"{out}/cv_results.csv", index=False)
     print(f"[SAVE] model.joblib + plots -> {Path(out).resolve()}")
-    return {"task": "reg", "cv": cvtab, "test": metrics, "model": tune_name, "params": res.get("params", {})}
+
+
+def run_clf(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30,
+            use_smote=False, drop_anomalies=False, out="reports") -> dict:
+    out = _ensure_out(out)
+    eda_clf(df, target, out)
+    pre, num, Xtr, Xte, ytr, yte = prepare_clf(df, target, test_size)
+    Xtr, ytr = anomaly_step(Xtr, ytr, num, out, drop_anomalies)
+    cvtab, tune_name = select_clf(pre, Xtr, ytr, cv_splits, use_smote)
+    res = tune_clf(pre, Xtr, ytr, tune_name, trials, use_smote, out)
+    pipe = final_pipe_clf(get_models_clf, pre, tune_name, res, Xtr, ytr, use_smote)
+    metrics = interpret_clf(pipe, Xte, yte, out)
+    save_run(out, pipe, cvtab)
+    return _result("clf", cvtab, metrics, tune_name, res)
+
+
+def run_reg(df: pd.DataFrame, target: str, test_size=0.2, cv_splits=5, trials=30,
+            drop_anomalies=False, out="reports") -> dict:
+    out = _ensure_out(out)
+    eda_reg(df, target, out)
+    pre, num, Xtr, Xte, ytr, yte = prepare_reg(df, target, test_size)
+    Xtr, ytr = anomaly_step(Xtr, ytr, num, out, drop_anomalies)
+    cvtab, tune_name = select_reg(pre, Xtr, ytr, cv_splits)
+    res = tune_reg(pre, Xtr, ytr, tune_name, trials, out)
+    pipe = final_pipe_reg(get_models_reg, pre, tune_name, res, Xtr, ytr)
+    metrics = interpret_reg(pipe, Xte, yte, out)
+    save_run(out, pipe, cvtab)
+    return _result("reg", cvtab, metrics, tune_name, res)
 
 
 def run(df: pd.DataFrame, target: str, task: str, **kw) -> dict:
-    """Явный диспетчер: task='clf' или 'reg'. Без автоопределения."""
+    """Явный диспетчер: task='clf' или 'reg'."""
     assert task in ("clf", "reg", "classification", "regression"), "task must be clf/reg"
     t = "clf" if task.startswith("cl") else "reg"
     print(f"[TASK] {t}")

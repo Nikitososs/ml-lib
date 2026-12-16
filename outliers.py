@@ -1,4 +1,4 @@
-"""Выбросы train-only: IQR/MAD/Z-флаги + IsolationForest/pyod + матрица флагов."""
+"""Выбросы train-only: IQR/MAD флаги + IsolationForest/pyod + матрица флагов."""
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -19,13 +19,23 @@ def _validate(frame: pd.DataFrame) -> None:
 def iqr_flags(frame: pd.DataFrame, k: float = 1.5) -> pd.DataFrame:
     q1, q3 = frame.quantile(0.25), frame.quantile(0.75)
     iqr = q3 - q1
-    return (frame.lt(q1 - k * iqr) | frame.gt(q3 + k * iqr))
+    return frame.lt(q1 - k * iqr) | frame.gt(q3 + k * iqr)
 
 
 def mad_flags(frame: pd.DataFrame, thr: float = 3.5) -> pd.DataFrame:
     med = frame.median()
     mad = frame.sub(med).abs().median().replace(0, np.nan)
-    return ((0.6745 * frame.sub(med).div(mad)).abs().gt(thr).fillna(False))
+    return (0.6745 * frame.sub(med).div(mad)).abs().gt(thr).fillna(False)
+
+
+def _pyod_flags(Xn: np.ndarray, frac: float) -> np.ndarray | None:
+    if not HAS_PYOD:
+        return None
+    try:
+        from pyod.models.iforest import IForest
+        return np.where(IForest(contamination=frac, random_state=RND).fit_predict(Xn) == 0, -1, 1)
+    except Exception:
+        return None
 
 
 def isolation_flags(frame: pd.DataFrame, frac: float = 0.02) -> np.ndarray:
@@ -33,12 +43,9 @@ def isolation_flags(frame: pd.DataFrame, frac: float = 0.02) -> np.ndarray:
     Xn = frame.values
     if len(Xn) < 10:
         return np.ones(len(Xn))
-    if HAS_PYOD:
-        try:
-            from pyod.models.iforest import IForest
-            return np.where(IForest(contamination=frac, random_state=RND).fit_predict(Xn) == 0, -1, 1)
-        except Exception:
-            pass
+    flags = _pyod_flags(Xn, frac)
+    if flags is not None:
+        return flags
     return IsolationForest(contamination=frac, random_state=RND).fit_predict(Xn)
 
 
@@ -62,3 +69,19 @@ def plot_anomalies(Xtr_num: pd.DataFrame, flags: np.ndarray, out="reports") -> N
     ax.set_title(f"Anomalies: {(flags == -1).sum()} / {len(flags)} ({col})")
     save(fig, f"{out}/07_anomalies.png")
     print(f"[ANOMALY] outliers={(flags == -1).sum()}")
+
+
+def flag_outliers(Xtr_num: pd.DataFrame, out="reports", frac: float = 0.02) -> np.ndarray:
+    """Шаг выбросов: флаги + график + матрица флагов в CSV. Возвращает флаги."""
+    flags = isolation_flags(Xtr_num.fillna(Xtr_num.median(numeric_only=True)), frac)
+    plot_anomalies(Xtr_num, flags, out)
+    m = flags_matrix(Xtr_num, frac)
+    m.to_csv(f"{out}/07_flags_matrix.csv")
+    print(f"[FLAGS]\n{m.sum()}")
+    return flags
+
+
+def drop_outliers(X: pd.DataFrame, y: pd.Series, flags: np.ndarray):
+    """Убрать строки, помеченные как выбросы (-1)."""
+    keep = flags == 1
+    return X.iloc[keep], y.iloc[keep]

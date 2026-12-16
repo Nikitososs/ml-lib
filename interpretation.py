@@ -1,8 +1,4 @@
-"""Интерпретация: мелкие функции графиков + тонкие run_* по задачам.
-
-plot_confusion_matrix / plot_roc_curve / plot_regression_diagnostics /
-permutation_plot / shap_plots / ebm_global_plot / ebm_local_plot — каждая один артефакт.
-"""
+"""Интерпретация: мелкие функции графиков + тонкие run_* по задачам."""
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -14,13 +10,29 @@ from common import HAS_SHAP, RND, save
 from metrics import metrics_clf, metrics_reg
 
 
+def _barh(series: pd.Series, title: str, path: str) -> None:
+    fig, ax = plt.subplots(figsize=(7, max(3, len(series) * 0.35)))
+    series.sort_values().plot.barh(ax=ax)
+    ax.set_title(title)
+    save(fig, path)
+
+
+def _preprocessor(pipe):
+    return pipe[:-1] if hasattr(pipe, "__getitem__") else pipe.named_steps["pre"]
+
+
+def _feature_names(pre, Xt):
+    if hasattr(pre, "get_feature_names_out"):
+        return pre.get_feature_names_out()
+    return [f"f{i}" for i in range(Xt.shape[1])]
+
+
 def transformed_features(pipe, Xte):
-    """Признаки после препроцессора + имена (для permutation/SHAP)."""
+    """Признаки после препроцессора + имена."""
     try:
-        pre = pipe[:-1] if hasattr(pipe, "__getitem__") else pipe.named_steps["pre"]
+        pre = _preprocessor(pipe)
         Xt = pre.transform(Xte)
-        feat = pre.get_feature_names_out() if hasattr(pre, "get_feature_names_out") else [f"f{i}" for i in range(Xt.shape[1])]
-        return Xt, feat
+        return Xt, _feature_names(pre, Xt)
     except Exception:
         return None, None
 
@@ -49,38 +61,54 @@ def plot_regression_diagnostics(yte, pred, out="reports") -> None:
     save(fig, f"{out}/10_regression.png")
 
 
+def permutation_scores(pipe, Xt, feat, yte, top: int = 15) -> pd.Series:
+    r = permutation_importance(pipe[-1], Xt, yte, n_repeats=5, random_state=RND, n_jobs=-1)
+    return pd.Series(r.importances_mean, index=feat).nlargest(top)
+
+
 def permutation_plot(pipe, Xt, feat, yte, out="reports") -> None:
+    if Xt is None:
+        return
     try:
-        if Xt is None:
-            return
-        r = permutation_importance(pipe[-1], Xt, yte, n_repeats=5, random_state=RND, n_jobs=-1)
-        imp = pd.Series(r.importances_mean, index=feat).sort_values(ascending=False).head(15)
-        fig, ax = plt.subplots(figsize=(7, 5))
-        imp.sort_values().plot.barh(ax=ax); ax.set_title("Permutation importance (top15)")
-        save(fig, f"{out}/12_permutation.png")
+        imp = permutation_scores(pipe, Xt, feat, yte)
+        _barh(imp, "Permutation importance (top15)", f"{out}/12_permutation.png")
         print(f"[IMPORTANCE]\n{imp.head(10)}")
     except Exception as e:
         print(f"[IMPORTANCE] skip: {e}")
+
+
+def shap_values(pipe, Xt, n: int = 200):
+    if not HAS_SHAP or Xt is None:
+        return None
+    import shap
+    Xs = Xt[:min(n, len(Xt))]
+    return shap.Explainer(pipe[-1], Xs)(Xs)
+
+
+def plot_shap_beeswarm(sv, out="reports") -> None:
+    import shap
+    fig = plt.figure(figsize=(8, 5)); shap.plots.beeswarm(sv, max_display=12, show=False)
+    save(fig, f"{out}/13_shap_beeswarm.png")
+
+
+def plot_shap_bar(sv, out="reports") -> None:
+    import shap
+    fig = plt.figure(figsize=(7, 5)); shap.plots.bar(sv, max_display=12, show=False)
+    save(fig, f"{out}/14_shap_bar.png")
 
 
 def shap_plots(pipe, Xt, out="reports") -> None:
     if not HAS_SHAP or Xt is None:
         return
     try:
-        import shap
-        Xs = Xt[:min(200, len(Xt))]
-        sv = shap.Explainer(pipe[-1], Xs)(Xs)
-        fig = plt.figure(figsize=(8, 5)); shap.plots.beeswarm(sv, max_display=12, show=False)
-        save(fig, f"{out}/13_shap_beeswarm.png")
-        fig = plt.figure(figsize=(7, 5)); shap.plots.bar(sv, max_display=12, show=False)
-        save(fig, f"{out}/14_shap_bar.png")
+        sv = shap_values(pipe, Xt)
+        plot_shap_beeswarm(sv, out); plot_shap_bar(sv, out)
         print("[SHAP] saved beeswarm+bar")
     except Exception as e:
         print(f"[SHAP] skip: {e}")
 
 
 def _final_estimator(pipe):
-    """Модель — последний шаг пайпа (работает и для ImbPipeline)."""
     try:
         return pipe[-1]
     except Exception:
@@ -88,80 +116,90 @@ def _final_estimator(pipe):
 
 
 def is_ebm(pipe) -> bool:
-    """EBM ли в конце пайпа (нативные вклады вместо/вместе SHAP)."""
     try:
         return "ExplainableBoosting" in type(_final_estimator(pipe)).__name__
     except Exception:
         return False
 
 
-def ebm_global_plot(pipe, feat, out="reports") -> None:
-    """Вклады EBM: explain_global -> средний |вклад| термов (glassbox)."""
+def ebm_global_scores(ebm) -> pd.Series:
+    d = ebm.explain_global().data()
+    return pd.Series(np.abs(np.asarray(d["scores"], dtype=float)), index=list(d["names"]))
+
+
+def _local_specific(spec):
+    names = list(spec[0].get("names", [])) if spec else []
+    scores = np.array([np.asarray(s.get("scores", []), dtype=float) for s in spec])
+    return names, np.abs(scores).mean(axis=0)
+
+
+def _local_generic(d):
+    names = list(d.get("names", []))
+    scores = np.asarray(d.get("scores", []), dtype=float)
+    return names, (np.abs(scores).mean(axis=0) if scores.ndim == 2 else np.abs(scores))
+
+
+def _local_data(loc):
+    d = loc.data()
+    return d if isinstance(d, dict) else (getattr(loc, "_internal_obj", {}) or {})
+
+
+def ebm_local_scores(ebm, Xs) -> pd.Series:
+    d = _local_data(ebm.explain_local(Xs))
+    names, m = _local_specific(d["specific"]) if "specific" in d else _local_generic(d)
+    return pd.Series(m, index=names)
+
+
+def ebm_global_plot(pipe, out="reports", top: int = 15) -> None:
     if not is_ebm(pipe):
         return
     try:
-        g = _final_estimator(pipe).explain_global()
-        d = g.data()
-        names = list(d.get("names", []))
-        scores = np.asarray(d.get("scores", []), dtype=float)
-        order = np.argsort(np.abs(scores))[::-1][:15]
-        labels = [names[i] if i < len(names) else (list(feat)[i] if feat is not None and i < len(feat) else f"f{i}")
-                  for i in order]
-        s = pd.Series(np.abs(scores[order]), index=labels).sort_values()
-        fig, ax = plt.subplots(figsize=(7, max(3, len(s) * 0.35)))
-        s.plot.barh(ax=ax); ax.set_title("EBM global contributions (mean |term| top15)")
-        save(fig, f"{out}/17_ebm_global.png")
-        print(f"[EBM-GLOBAL]\n{s.sort_values(ascending=False).head(10)}")
+        s = ebm_global_scores(_final_estimator(pipe)).nlargest(top)
+        _barh(s, f"EBM global contributions (top{top})", f"{out}/17_ebm_global.png")
+        print(f"[EBM-GLOBAL]\n{s.head(10)}")
     except Exception as e:
         print(f"[EBM-GLOBAL] skip: {e}")
 
 
-def ebm_local_plot(pipe, Xt, feat, out="reports", n: int = 100) -> None:
-    """Вклады EBM на объектах: explain_local -> средний |вклад| по сэмплу."""
+def ebm_local_plot(pipe, Xt, out="reports", n: int = 100, top: int = 15) -> None:
     if not is_ebm(pipe) or Xt is None:
         return
     try:
-        ebm = _final_estimator(pipe)
         Xs = Xt[:min(n, len(Xt))]
-        loc = ebm.explain_local(Xs)
-        d = loc.data()
-        if not isinstance(d, dict):  # interpret 0.7.x: local лежит во внутреннем dict
-            d = getattr(loc, "_internal_obj", {}) or {}
-        if "specific" in d:  # per-sample dicts: [{names, scores, ...}]
-            spec = d["specific"]
-            names = list(spec[0].get("names", [])) if spec else []
-            scores = np.array([np.asarray(s.get("scores", []), dtype=float) for s in spec])
-            m = np.abs(scores).mean(axis=0)
-        else:
-            names = list(d.get("names", []))
-            scores = np.asarray(d.get("scores", []), dtype=float)
-            m = np.abs(scores).mean(axis=0) if scores.ndim == 2 else np.abs(scores)
-        order = np.argsort(m)[::-1][:15]
-        labels = [names[i] if i < len(names) else (list(feat)[i] if feat is not None and i < len(feat) else f"f{i}")
-                  for i in order]
-        s = pd.Series(m[order], index=labels).sort_values()
-        fig, ax = plt.subplots(figsize=(7, max(3, len(s) * 0.35)))
-        s.plot.barh(ax=ax); ax.set_title(f"EBM local contributions (mean |term|, n={len(Xs)})")
-        save(fig, f"{out}/18_ebm_local.png")
-        print(f"[EBM-LOCAL]\n{s.sort_values(ascending=False).head(10)}")
+        s = ebm_local_scores(_final_estimator(pipe), Xs).nlargest(top)
+        _barh(s, f"EBM local contributions (n={len(Xs)})", f"{out}/18_ebm_local.png")
+        print(f"[EBM-LOCAL]\n{s.head(10)}")
     except Exception as e:
         print(f"[EBM-LOCAL] skip: {e}")
 
 
-def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
+def _importance_suite(pipe, Xte, yte, out="reports") -> None:
+    Xt, feat = transformed_features(pipe, Xte)
+    permutation_plot(pipe, Xt, feat, yte, out)
+    shap_plots(pipe, Xt, out)
+    ebm_global_plot(pipe, out)
+    ebm_local_plot(pipe, Xt, out)
+
+
+def predict_clf(pipe, Xte):
     pred = pipe.predict(Xte)
     try:
         proba = pipe.predict_proba(Xte)
     except Exception:
         proba = None
-    metrics = metrics_clf(yte, pred, proba)
+    return pred, proba
+
+
+def plot_clf_suite(pipe, Xte, yte, pred, out="reports") -> None:
     plot_confusion_matrix(yte, pred, out)
     plot_roc_curve(pipe, Xte, yte, out)
-    Xt, feat = transformed_features(pipe, Xte)
-    permutation_plot(pipe, Xt, feat, yte, out)
-    shap_plots(pipe, Xt, out)
-    ebm_global_plot(pipe, feat, out)
-    ebm_local_plot(pipe, Xt, feat, out)
+    _importance_suite(pipe, Xte, yte, out)
+
+
+def interpret_clf(pipe, Xte, yte, out="reports") -> dict:
+    pred, proba = predict_clf(pipe, Xte)
+    metrics = metrics_clf(yte, pred, proba)
+    plot_clf_suite(pipe, Xte, yte, pred, out)
     return metrics
 
 
@@ -169,9 +207,5 @@ def interpret_reg(pipe, Xte, yte, out="reports") -> dict:
     pred = pipe.predict(Xte)
     metrics = metrics_reg(yte, pred)
     plot_regression_diagnostics(yte, pred, out)
-    Xt, feat = transformed_features(pipe, Xte)
-    permutation_plot(pipe, Xt, feat, yte, out)
-    shap_plots(pipe, Xt, out)
-    ebm_global_plot(pipe, feat, out)
-    ebm_local_plot(pipe, Xt, feat, out)
+    _importance_suite(pipe, Xte, yte, out)
     return metrics

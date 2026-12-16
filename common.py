@@ -49,14 +49,17 @@ except ImportError:
     HAS_INT = False
 
 
+def _to_figure(fig):
+    f = getattr(fig, "figure", fig)
+    if hasattr(f, "get_figure") and not hasattr(f, "savefig"):
+        f = f.get_figure()
+    return f
+
+
 def save(fig, path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     try:
-        f = getattr(fig, "figure", fig)
-        if hasattr(f, "get_figure") and not hasattr(f, "savefig"):
-            f = f.get_figure()
-        f.tight_layout()
-        f.savefig(path, dpi=120)
+        f = _to_figure(fig); f.tight_layout(); f.savefig(path, dpi=120)
     except Exception as e:
         print(f"[PLOT] не сохранён {path}: {e}")
     finally:

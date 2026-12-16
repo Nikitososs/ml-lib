@@ -1,22 +1,27 @@
-"""Обучение: CV-сравнение + Optuna-тюнинг + финальный fit (train-only препроцессинг)."""
+"""Обучение: CV, Optuna, финальный fit — всё мелкими функциями."""
 import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 
-from common import HAS_IMB, HAS_OPT, RND
+from common import HAS_IMB, HAS_OPT, RND, save
 from optuna_configs import NO_TUNE, apply_params, budget, suggest
 
-SCORING = {"clf": "f1_weighted", "reg": "neg_root_mean_squared_error"}
+SCORING_CLF = "f1_weighted"
+SCORING_REG = "neg_root_mean_squared_error"
+
+
+def _smote_clf():
+    if not HAS_IMB:
+        return None
+    from imblearn.over_sampling import SMOTE
+    return SMOTE(random_state=RND)
 
 
 def make_pipe_clf(pre, model, use_smote=False):
-    if use_smote and HAS_IMB:
-        try:
-            from imblearn.pipeline import Pipeline as ImbPipeline
-            from imblearn.over_sampling import SMOTE
-            return ImbPipeline([("pre", pre), ("sm", SMOTE(random_state=RND)), ("clf", model)])
-        except Exception:
-            pass
+    sm = _smote_clf() if use_smote else None
+    if sm is not None:
+        from imblearn.pipeline import Pipeline as ImbPipeline
+        return ImbPipeline([("pre", pre), ("sm", sm), ("clf", model)])
     return Pipeline([("pre", pre), ("clf", model)])
 
 
@@ -32,61 +37,122 @@ def split_reg(X, y, test_size, seed=RND):
     return train_test_split(X, y, test_size=test_size, random_state=seed)
 
 
-def cv_compare(pipes: dict, Xtr, ytr, task: str, cv_splits=5) -> pd.DataFrame:
-    cv = (StratifiedKFold(cv_splits, shuffle=True, random_state=RND) if task == "clf"
-          else KFold(cv_splits, shuffle=True, random_state=RND))
-    rows = []
-    for n, p in pipes.items():
-        s = cross_validate(p, Xtr, ytr, cv=cv, scoring=SCORING[task], n_jobs=-1)
-        rows.append((n, s["test_score"].mean(), s["test_score"].std()))
-    tab = pd.DataFrame(rows, columns=["model", "cv_mean", "cv_std"]).sort_values("cv_mean", ascending=False)
-    print(f"[CV:{SCORING[task]}]\n{tab}\n")
+def _cv_score(pipe, X, y, cv, scoring):
+    s = cross_validate(pipe, X, y, cv=cv, scoring=scoring, n_jobs=-1)
+    return s["test_score"].mean(), s["test_score"].std()
+
+
+def _cv_table(rows) -> pd.DataFrame:
+    tab = pd.DataFrame(rows, columns=["model", "cv_mean", "cv_std"])
+    return tab.sort_values("cv_mean", ascending=False)
+
+
+def _print_cv(tab: pd.DataFrame, scoring: str) -> pd.DataFrame:
+    print(f"[CV:{scoring}]\n{tab}\n")
     return tab
 
 
-def optuna_call(models_fn, pre, Xtr, ytr, tune_name: str, task: str, trials: int, use_smote=False) -> dict:
-    """Вызов Optuna: study + objective из конфига, рефит лучшего на всём train.
+def cv_compare_clf(pipes, Xtr, ytr, cv_splits=5) -> pd.DataFrame:
+    cv = StratifiedKFold(cv_splits, shuffle=True, random_state=RND)
+    rows = [(n, *_cv_score(p, Xtr, ytr, cv, SCORING_CLF)) for n, p in pipes.items()]
+    return _print_cv(_cv_table(rows), SCORING_CLF)
 
-    Возвращает {best_params, best_score, best_model, optimizing_time, study}.
-    """
+
+def cv_compare_reg(pipes, Xtr, ytr, cv_splits=5) -> pd.DataFrame:
+    cv = KFold(cv_splits, shuffle=True, random_state=RND)
+    rows = [(n, *_cv_score(p, Xtr, ytr, cv, SCORING_REG)) for n, p in pipes.items()]
+    return _print_cv(_cv_table(rows), SCORING_REG)
+
+
+def _objective_clf(models_fn, pre, Xtr, ytr, name, use_smote=False):
+    def objective(trial):
+        model = apply_params(models_fn()[name], suggest(trial, name))
+        return _cv_score(make_pipe_clf(pre, model, use_smote), Xtr, ytr, 3, SCORING_CLF)[0]
+    return objective
+
+
+def _objective_reg(models_fn, pre, Xtr, ytr, name):
+    def objective(trial):
+        model = apply_params(models_fn()[name], suggest(trial, name))
+        return _cv_score(make_pipe_reg(pre, model), Xtr, ytr, 3, SCORING_REG)[0]
+    return objective
+
+
+def _run_study(objective, n_trials: int):
     import time
     import optuna
-    scoring = SCORING[task]
-    mk = make_pipe_clf if task == "clf" else make_pipe_reg
-    n = budget(tune_name, trials)
-
-    def objective(trial):
-        md = models_fn()[tune_name]
-        apply_params(md, tune_name, suggest(trial, tune_name))
-        kw = {"use_smote": use_smote} if task == "clf" else {}
-        s = cross_validate(mk(pre, md, **kw), Xtr, ytr, cv=3, scoring=scoring, n_jobs=-1)
-        return s["test_score"].mean()
-
     t0 = time.time()
     st = optuna.create_study(direction="maximize")
-    st.optimize(objective, n_trials=n, show_progress_bar=False)
-    dt = time.time() - t0
-    best_pipe = mk(pre, apply_params(models_fn()[tune_name], tune_name, st.best_params),
-                   **({"use_smote": use_smote} if task == "clf" else {}))
-    best_pipe.fit(Xtr, ytr)
-    print(f"[OPTUNA] {tune_name} best={st.best_value:.4f} params={st.best_params} time={dt:.1f}s trials={n}")
-    return {"best_params": st.best_params, "best_score": st.best_value,
-            "best_model": best_pipe, "optimizing_time": dt, "study": st}
+    st.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+    return st, time.time() - t0
 
 
-def tune_optuna(models_fn, pre, Xtr, ytr, tune_name: str, task: str, trials: int, use_smote=False) -> dict:
-    """Тюнинг топ-1 модели. Возвращает {params, study} для pipeline."""
-    if not HAS_OPT or trials <= 0 or tune_name in NO_TUNE:
+def _print_optuna(name, st, dt, n) -> None:
+    print(f"[OPTUNA] {name} best={st.best_value:.4f} params={st.best_params} time={dt:.1f}s trials={n}")
+
+
+def refit_best_clf(models_fn, pre, name, params, Xtr, ytr, use_smote=False):
+    model = apply_params(models_fn()[name], params)
+    pipe = make_pipe_clf(pre, model, use_smote)
+    pipe.fit(Xtr, ytr)
+    return pipe
+
+
+def refit_best_reg(models_fn, pre, name, params, Xtr, ytr):
+    model = apply_params(models_fn()[name], params)
+    pipe = make_pipe_reg(pre, model)
+    pipe.fit(Xtr, ytr)
+    return pipe
+
+
+def tune_optuna_clf(models_fn, pre, Xtr, ytr, name, trials, use_smote=False) -> dict:
+    if not HAS_OPT or trials <= 0 or name in NO_TUNE:
         return {}
-    res = optuna_call(models_fn, pre, Xtr, ytr, tune_name, task, trials, use_smote)
-    return {"params": res["best_params"], "study": res["study"], "best_model": res["best_model"]}
+    n = budget(name, trials)
+    st, dt = _run_study(_objective_clf(models_fn, pre, Xtr, ytr, name, use_smote), n)
+    _print_optuna(name, st, dt, n)
+    best = refit_best_clf(models_fn, pre, name, st.best_params, Xtr, ytr, use_smote)
+    return {"params": st.best_params, "study": st, "best_model": best}
 
 
-def save_optuna_plots(study, out: str) -> None:
+def tune_optuna_reg(models_fn, pre, Xtr, ytr, name, trials) -> dict:
+    if not HAS_OPT or trials <= 0 or name in NO_TUNE:
+        return {}
+    n = budget(name, trials)
+    st, dt = _run_study(_objective_reg(models_fn, pre, Xtr, ytr, name), n)
+    _print_optuna(name, st, dt, n)
+    best = refit_best_reg(models_fn, pre, name, st.best_params, Xtr, ytr)
+    return {"params": st.best_params, "study": st, "best_model": best}
+
+
+def final_pipe_clf(models_fn, pre, name, res, Xtr, ytr, use_smote=False):
+    if res.get("best_model") is not None:
+        return res["best_model"]
+    return refit_best_clf(models_fn, pre, name, res.get("params", {}), Xtr, ytr, use_smote)
+
+
+def final_pipe_reg(models_fn, pre, name, res, Xtr, ytr):
+    if res.get("best_model") is not None:
+        return res["best_model"]
+    return refit_best_reg(models_fn, pre, name, res.get("params", {}), Xtr, ytr)
+
+
+def save_optuna_hist(study, out: str) -> None:
     try:
         import optuna.visualization.matplotlib as ovm
-        from common import save
         save(ovm.plot_optimization_history(study), f"{out}/08_optuna_hist.png")
+    except Exception as e:
+        print(f"[OPTUNA-PLOT] skip: {e}")
+
+
+def save_optuna_params(study, out: str) -> None:
+    try:
+        import optuna.visualization.matplotlib as ovm
         save(ovm.plot_param_importances(study), f"{out}/09_optuna_params.png")
     except Exception as e:
         print(f"[OPTUNA-PLOT] skip: {e}")
+
+
+def save_optuna_plots(study, out: str) -> None:
+    save_optuna_hist(study, out)
+    save_optuna_params(study, out)

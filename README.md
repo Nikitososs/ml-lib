@@ -9,16 +9,16 @@
 
 | Файл | Функции (каждая — одна ячейка) |
 |---|---|
-| `eda_methods.py` | `print_summary`, `plot_target`, `plot_distributions` (сетка hist по всем числовым), `plot_boxplots` (сетка боксов), `plot_corr_heatmap`, `plot_categorical_bars` (сетка по всем категориям), `plot_pairplot`, `plot_mi_scores` (MI-отбор), `plot_pca2d` |
+| `eda_methods.py` | `print_summary`, `num_cols/cat_cols`, `plot_target`, `plot_distributions` (сетка hist), `plot_boxplots` (сетка боксов), `plot_corr_heatmap`, `plot_categorical_bars` (сетка категорий), `plot_pairplot`, `mi_scores/plot_mi_scores`, `pca_embedding/plot_pca2d` |
 | `missing.py` | `missing_report` (таблица), `plot_missing` (missingno матрица+bar) |
-| `outliers.py` | `iqr_flags`, `mad_flags`, `isolation_flags` (pyod/sklearn, train-only), `flags_matrix` (матрица iqr/mad/isolation), `plot_anomalies` |
+| `outliers.py` | `iqr_flags`, `mad_flags`, `isolation_flags`, `flags_matrix` (матрица iqr/mad/isolation), `plot_anomalies`, `flag_outliers` (шаг train-only), `drop_outliers` |
 | `features.py` | `add_date_parts`, `build_preprocessor_clf` / `build_preprocessor_reg` |
 | `models.py` | `get_models_clf()`: dummy/logreg/nb/lda/knn/svc/tree/bag/rf/et/ada/gb/hgb/mlp/stack/ebm(+xgb/lgbm/cat); `get_models_reg()`: dummy/linear/ridge/lasso/elastic/huber/knn/svr/tree/bag/rf/et/ada/gb/hgb/mlp/poly_ridge/spline/gpr/plsr/stack/ebm(+xgb/lgbm/cat) |
-| `optuna_configs.py` | Декларативные `*_SPACE` конфиги всех моделей + `BUDGETS` (лимит trials) + движок `suggest_from_space()` / `suggest()` / `apply_params()` |
-| `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare`, `optuna_call` (study+рефит+время), `tune_optuna`, `save_optuna_plots` |
-| `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_plot`, `shap_plots`, `ebm_global_plot` (вклады термов explain_global), `ebm_local_plot` (explain_local), `interpret_clf/reg` |
+| `optuna_configs.py` | Декларативные `*_SPACE` конфиги всех моделей + `BUDGETS`, `_suggest_param`, `suggest_from_space`, `suggest`, `apply_params` |
+| `train.py` | `split_clf/reg`, `make_pipe_clf/reg`, `cv_compare_clf/reg`, `_objective_clf/reg`, `tune_optuna_clf/reg`, `refit_best_clf/reg`, `final_pipe_clf/reg`, `save_optuna_plots` |
+| `interpretation.py` | `plot_confusion_matrix`, `plot_roc_curve`, `plot_regression_diagnostics`, `permutation_scores/plot`, `shap_values/plot_shap_beeswarm/bar`, `ebm_global_scores/ebm_local_scores/ebm_global_plot/ebm_local_plot`, `interpret_clf/reg` |
 | `metrics.py` | `metrics_clf` (accuracy/f1/precision/recall/roc_auc), `metrics_reg` (rmse/mae/r2) |
-| `pipeline.py` | Готовая цепочка: `run_clf` / `run_reg` / `run` |
+| `pipeline.py` | `eda_clf/eda_reg`, `prepare_clf/reg`, `select_clf/reg`, `tune_clf/reg`, `run_clf` / `run_reg` / `run` |
 
 ## Сборка в ноутбуке (копипаст)
 
@@ -53,6 +53,8 @@ run_clf(df, target="churn", trials=30, use_smote=True, out="reports/clf")
 pip install -r requirements.txt
 python main.py --data data.csv --target churn --task clf --trials 50 --smote
 python main.py --data data.csv --target price --task reg --trials 30
+# свои разделитель и отдельный файл меток:
+python main.py --data data.csv --target activity --labels labels.csv --sep '$' --task clf
 ```
 
 Только разрешённые библиотеки; опциональные (`xgb/lgbm/cat/shap/pyod/interpret`) — в `try/except`.
